@@ -17,7 +17,7 @@
 #include "sftp.h"
 #include "llavero.h"
 
-#define VERSION "0.8.0"
+#define VERSION "0.9.0"
 #define WEB_PROYECTO "https://github.com/reybendg/sftp-comander"
 
 /* ---------- elemento de la lista ---------- */
@@ -122,6 +122,8 @@ struct App {
     Panel          *panel_dialogo;
     gboolean        confirmar_copia;           /* preguntar antes de copiar (preferencias.ini) */
     Panel          *arrastre;                  /* panel desde el que se arrastra, mientras dura */
+    GPtrArray      *arrastre_nombres;          /* lo que se arrastra, tomado al empezar (Windows cambia la
+                                                  selección al soltar el botón, antes del "soltar") */
     /* opciones de línea de comandos */
     char           *op_destino, *op_identidad, *op_known, *op_captura, *op_salto;
     GtkWidget      *captura_widget, *gestor_win;   /* solo para las capturas de prueba */
@@ -213,6 +215,30 @@ static void estado(Sesion *s, const char *fmt, ...)
     va_end(ap);
     gtk_label_set_text(GTK_LABEL(s->estado), t);
     g_free(t);
+}
+
+/* Diagnóstico opcional: con SFTPC_DEPURAR=1 anota en <temp>/sftp-commander-depuracion.log */
+static void depurar(const char *fmt, ...) G_GNUC_PRINTF(1, 2);
+static void depurar(const char *fmt, ...)
+{
+    static FILE *f = NULL;
+    static gboolean visto = FALSE;
+    if (!visto) {
+        visto = TRUE;
+        if (g_getenv("SFTPC_DEPURAR")) {
+            char *ruta = g_build_filename(g_get_tmp_dir(), "sftp-commander-depuracion.log", NULL);
+            f = g_fopen(ruta, "a");
+            g_free(ruta);
+        }
+    }
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    fprintf(f, "%.3f ", g_get_monotonic_time() / 1e6);
+    vfprintf(f, fmt, ap);
+    fputc('\n', f);
+    fflush(f);
+    va_end(ap);
 }
 
 static const char *texto_de(GtkWidget *w) { return gtk_editable_get_text(GTK_EDITABLE(w)); }
@@ -1687,7 +1713,10 @@ typedef struct {
     App *a;
     GtkWidget *win, *lista, *nombre, *servidor, *puerto, *usuario, *llave, *carpeta, *aviso;
     GtkWidget *salto, *llave_salto, *llave_destino;   /* llave_destino: campo que llena "Buscar…" */
-    char *actual;
+    GtkWidget *caja_llave, *caja_llave_salto;
+    GtkWidget *b_editar, *b_copiar, *b_borrar, *b_guardar, *b_conectar, *b_olvidar;
+    char *actual;        /* servidor guardado que se muestra (NULL = nuevo o copia sin guardar) */
+    gboolean editando;   /* FALSE: solo se ve; TRUE: los campos se pueden cambiar */
 } Gestor;
 
 static void gestor_free(gpointer p)
@@ -1726,13 +1755,25 @@ static const char *nombre_fila(GtkListBoxRow *row)
     return gtk_label_get_text(GTK_LABEL(gtk_list_box_row_get_child(row)));
 }
 
-static void gestor_fila(GtkListBox *lb, GtkListBoxRow *row, gpointer d)
+/* Solo ver (campos apagados) o editar; los botones siguen al modo */
+static void gestor_modo(Gestor *g, gboolean editar)
 {
-    (void)lb;
-    Gestor *g = d;
-    if (!row) return;
-    g_free(g->actual);
-    g->actual = g_strdup(nombre_fila(row));
+    g->editando = editar;
+    GtkWidget *campos[] = { g->nombre, g->servidor, g->puerto, g->usuario, g->caja_llave,
+                            g->carpeta, g->salto, g->caja_llave_salto };
+    for (guint i = 0; i < G_N_ELEMENTS(campos); i++) gtk_widget_set_sensitive(campos[i], editar);
+    gboolean hay = g->actual != NULL;
+    gtk_widget_set_sensitive(g->b_guardar, editar);
+    gtk_widget_set_sensitive(g->b_editar, hay && !editar);
+    gtk_widget_set_sensitive(g->b_copiar, hay);
+    gtk_widget_set_sensitive(g->b_borrar, hay);
+    gtk_widget_set_sensitive(g->b_olvidar, hay);
+    gtk_button_set_label(GTK_BUTTON(g->b_conectar), editar ? "Guardar y conectar" : "Conectar");
+}
+
+/* Llena el formulario con lo guardado de g->actual */
+static void gestor_cargar(Gestor *g)
+{
     gtk_editable_set_text(GTK_EDITABLE(g->nombre), g->actual);
     gestor_poner(g, g->servidor, "servidor");
     gestor_poner(g, g->puerto, "puerto");
@@ -1741,7 +1782,54 @@ static void gestor_fila(GtkListBox *lb, GtkListBoxRow *row, gpointer d)
     gestor_poner(g, g->carpeta, "carpeta");
     gestor_poner(g, g->salto, "salto");
     gestor_poner(g, g->llave_salto, "llave_salto");
-    gtk_label_set_text(GTK_LABEL(g->aviso), "");
+}
+
+/* Un clic en la lista solo muestra el servidor; conectar es doble clic, Enter o el botón */
+static void gestor_fila(GtkListBox *lb, GtkListBoxRow *row, gpointer d)
+{
+    (void)lb;
+    Gestor *g = d;
+    if (!row) return;
+    g_free(g->actual);
+    g->actual = g_strdup(nombre_fila(row));
+    gestor_cargar(g);
+    gestor_modo(g, FALSE);
+    gtk_label_set_text(GTK_LABEL(g->aviso), "Pulsa Editar para cambiar sus datos.");
+}
+
+static void gestor_editar(GtkButton *b, gpointer d)
+{
+    (void)b;
+    Gestor *g = d;
+    if (!g->actual) { gtk_label_set_text(GTK_LABEL(g->aviso), "Elige un servidor de la lista."); return; }
+    gestor_modo(g, TRUE);
+    gtk_label_set_text(GTK_LABEL(g->aviso), "Cambia lo que necesites y pulsa Guardar.");
+    gtk_widget_grab_focus(g->servidor);
+}
+
+/* Copia el servidor elegido con otro nombre, lista para cambiarla y guardarla */
+static void gestor_copiar(GtkButton *b, gpointer d)
+{
+    (void)b;
+    Gestor *g = d;
+    if (!g->actual) { gtk_label_set_text(GTK_LABEL(g->aviso), "Elige un servidor de la lista."); return; }
+    char *orig = g_strdup(g->actual);
+    char *nuevo = g_strdup_printf("%s (copia)", orig);
+    for (int i = 2; g_key_file_has_group(g->a->servidores, nuevo); i++) {
+        g_free(nuevo);
+        nuevo = g_strdup_printf("%s (copia %d)", orig, i);
+    }
+    gestor_cargar(g);   /* lo guardado, aunque se estuviera editando */
+    gtk_list_box_unselect_all(GTK_LIST_BOX(g->lista));
+    g_clear_pointer(&g->actual, g_free);
+    gtk_editable_set_text(GTK_EDITABLE(g->nombre), nuevo);
+    gestor_modo(g, TRUE);
+    char *t = g_strdup_printf("Copia de \"%s\": cambia lo que necesites y pulsa Guardar (la contraseña no se copia).", orig);
+    gtk_label_set_text(GTK_LABEL(g->aviso), t);
+    gtk_widget_grab_focus(g->nombre);
+    g_free(t);
+    g_free(nuevo);
+    g_free(orig);
 }
 
 static void gestor_nuevo(GtkButton *b, gpointer d)
@@ -1760,6 +1848,7 @@ static void gestor_nuevo(GtkButton *b, gpointer d)
     gtk_editable_set_text(GTK_EDITABLE(g->carpeta), a->sel_carpeta ? a->sel_carpeta : "");
     gtk_editable_set_text(GTK_EDITABLE(g->salto), a->sel_salto ? a->sel_salto : "");
     gtk_editable_set_text(GTK_EDITABLE(g->llave_salto), a->sel_llave_salto ? a->sel_llave_salto : "");
+    gestor_modo(g, TRUE);
     gtk_label_set_text(GTK_LABEL(g->aviso), "Completa los datos y pulsa Guardar.");
     gtk_widget_grab_focus(g->nombre);
 }
@@ -1836,6 +1925,9 @@ static void gestor_borrar_resp(GObject *src, GAsyncResult *res, gpointer d)
     servidores_guardar(g->a, NULL);
     g_clear_pointer(&g->actual, g_free);
     gestor_lista(g, NULL);
+    GtkListBoxRow *primera = gtk_list_box_get_row_at_index(GTK_LIST_BOX(g->lista), 0);
+    if (primera) gtk_list_box_select_row(GTK_LIST_BOX(g->lista), primera);
+    else gestor_nuevo(NULL, g);
     gtk_label_set_text(GTK_LABEL(g->aviso), "Servidor quitado de la lista.");
 }
 
@@ -1880,7 +1972,8 @@ static void gestor_conectar(GtkButton *b, gpointer d)
 {
     (void)b;
     Gestor *g = d;
-    if (!gestor_guardar_datos(g)) return;
+    if (g->editando) { if (!gestor_guardar_datos(g)) return; }   /* "Guardar y conectar" */
+    else if (!g->actual) { gtk_label_set_text(GTK_LABEL(g->aviso), "Elige un servidor de la lista."); return; }
     char *nombre = g_strdup(g->actual);
     App *a = g->a;
     gtk_window_destroy(GTK_WINDOW(g->win));   /* libera g */
@@ -1967,6 +2060,8 @@ static void gestor_abrir(App *a)
     /* izquierda: lista */
     g->lista = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(g->lista), GTK_SELECTION_SINGLE);
+    /* GTK activa la fila con un solo clic por defecto: así conectaba sin dejar ver ni editar */
+    gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(g->lista), FALSE);
     g_signal_connect(g->lista, "row-selected", G_CALLBACK(gestor_fila), g);
     g_signal_connect(g->lista, "row-activated", G_CALLBACK(gestor_fila_activada), g);
     GtkWidget *scroll = gtk_scrolled_window_new();
@@ -1974,13 +2069,24 @@ static void gestor_abrir(App *a)
     gtk_widget_set_vexpand(scroll, TRUE);
     gtk_widget_set_size_request(scroll, 220, -1);
     gtk_widget_add_css_class(scroll, "frame");
-    GtkWidget *bl = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    /* Nuevo / Editar / Copiar / Quitar, en dos filas para que entren en la columna */
+    GtkWidget *bl = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(bl), 6);
+    gtk_grid_set_column_spacing(GTK_GRID(bl), 6);
+    gtk_grid_set_column_homogeneous(GTK_GRID(bl), TRUE);
     GtkWidget *b_nuevo = gtk_button_new_with_label("Nuevo");
-    GtkWidget *b_borrar = gtk_button_new_with_label("Quitar");
+    g->b_editar = gtk_button_new_with_label("Editar");
+    g->b_copiar = gtk_button_new_with_label("Copiar");
+    g->b_borrar = gtk_button_new_with_label("Quitar");
+    gtk_widget_set_tooltip_text(g->b_copiar, "Duplica el servidor elegido con otro nombre, para cambiarle algo");
     g_signal_connect(b_nuevo, "clicked", G_CALLBACK(gestor_nuevo), g);
-    g_signal_connect(b_borrar, "clicked", G_CALLBACK(gestor_borrar), g);
-    gtk_box_append(GTK_BOX(bl), b_nuevo);
-    gtk_box_append(GTK_BOX(bl), b_borrar);
+    g_signal_connect(g->b_editar, "clicked", G_CALLBACK(gestor_editar), g);
+    g_signal_connect(g->b_copiar, "clicked", G_CALLBACK(gestor_copiar), g);
+    g_signal_connect(g->b_borrar, "clicked", G_CALLBACK(gestor_borrar), g);
+    gtk_grid_attach(GTK_GRID(bl), b_nuevo, 0, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(bl), g->b_editar, 1, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(bl), g->b_copiar, 0, 1, 1, 1);
+    gtk_grid_attach(GTK_GRID(bl), g->b_borrar, 1, 1, 1, 1);
     GtkWidget *izq = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_box_append(GTK_BOX(izq), scroll);
     gtk_box_append(GTK_BOX(izq), bl);
@@ -1997,12 +2103,12 @@ static void gestor_abrir(App *a)
     gtk_widget_set_halign(g->puerto, GTK_ALIGN_START);
     gtk_entry_set_input_purpose(GTK_ENTRY(g->puerto), GTK_INPUT_PURPOSE_DIGITS);
     g->usuario  = fila_form(grid, 3, "Usuario", entrada("el de ~/.ssh/config o el tuyo"));
-    fila_form(grid, 4, "Llave privada", caja_llave(g, &g->llave, "opcional: ~/.ssh/id_ed25519"));
+    g->caja_llave = fila_form(grid, 4, "Llave privada", caja_llave(g, &g->llave, "opcional: ~/.ssh/id_ed25519"));
     g->carpeta  = fila_form(grid, 5, "Carpeta inicial", entrada("opcional: /var/www"));
     g->salto    = fila_form(grid, 6, "Servidor de salto", entrada("opcional: usuario@bastion:22 o alias"));
     gtk_widget_set_tooltip_text(g->salto, "Servidor intermedio por el que se llega a este (como ssh -J). "
                                           "Vacío = conexión directa.");
-    fila_form(grid, 7, "Llave del salto",
+    g->caja_llave_salto = fila_form(grid, 7, "Llave del salto",
               caja_llave(g, &g->llave_salto, "opcional: vacío = ssh-agent y llaves de ~/.ssh"));
     GtkWidget *caja_clave = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     /* sin salto de línea: los textos con wrap dentro del grid confunden la medida de GTK */
@@ -2013,11 +2119,11 @@ static void gestor_abrir(App *a)
     gtk_widget_set_tooltip_text(nota, "La contraseña se pide al conectar. Si marcas \"Recordar\", "
                                       "queda cifrada en el llavero del sistema (gnome-keyring), nunca en archivos.");
     gtk_widget_set_hexpand(nota, TRUE);
-    GtkWidget *b_olvidar = gtk_button_new_with_label("Olvidar contraseña");
-    gtk_widget_set_valign(b_olvidar, GTK_ALIGN_CENTER);
-    g_signal_connect(b_olvidar, "clicked", G_CALLBACK(gestor_olvidar), g);
+    g->b_olvidar = gtk_button_new_with_label("Olvidar contraseña");
+    gtk_widget_set_valign(g->b_olvidar, GTK_ALIGN_CENTER);
+    g_signal_connect(g->b_olvidar, "clicked", G_CALLBACK(gestor_olvidar), g);
     gtk_box_append(GTK_BOX(caja_clave), nota);
-    gtk_box_append(GTK_BOX(caja_clave), b_olvidar);
+    gtk_box_append(GTK_BOX(caja_clave), g->b_olvidar);
     fila_form(grid, 8, "Contraseña", caja_clave);
     g->aviso = gtk_label_new("");
     gtk_label_set_xalign(GTK_LABEL(g->aviso), 0);
@@ -2028,13 +2134,13 @@ static void gestor_abrir(App *a)
     gtk_widget_set_halign(bd, GTK_ALIGN_END);
     gtk_widget_set_valign(bd, GTK_ALIGN_END);
     gtk_widget_set_vexpand(bd, TRUE);
-    GtkWidget *b_guardar = gtk_button_new_with_label("Guardar");
-    GtkWidget *b_conectar = gtk_button_new_with_label("Guardar y conectar");
-    gtk_widget_add_css_class(b_conectar, "suggested-action");
-    g_signal_connect(b_guardar, "clicked", G_CALLBACK(gestor_guardar), g);
-    g_signal_connect(b_conectar, "clicked", G_CALLBACK(gestor_conectar), g);
-    gtk_box_append(GTK_BOX(bd), b_guardar);
-    gtk_box_append(GTK_BOX(bd), b_conectar);
+    g->b_guardar = gtk_button_new_with_label("Guardar");
+    g->b_conectar = gtk_button_new_with_label("Conectar");
+    gtk_widget_add_css_class(g->b_conectar, "suggested-action");
+    g_signal_connect(g->b_guardar, "clicked", G_CALLBACK(gestor_guardar), g);
+    g_signal_connect(g->b_conectar, "clicked", G_CALLBACK(gestor_conectar), g);
+    gtk_box_append(GTK_BOX(bd), g->b_guardar);
+    gtk_box_append(GTK_BOX(bd), g->b_conectar);
     GtkWidget *der = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_set_hexpand(der, TRUE);
     gtk_box_append(GTK_BOX(der), grid);
@@ -3178,7 +3284,15 @@ static gboolean on_presion(GtkEventControllerLegacy *c, GdkEvent *ev, gpointer d
 {
     (void)c;
     Panel *p = d;
-    if (gdk_event_get_event_type(ev) == GDK_BUTTON_PRESS && gdk_button_event_get_button(ev) == GDK_BUTTON_PRIMARY
+    GdkEventType tipo = gdk_event_get_event_type(ev);
+    if (tipo == GDK_BUTTON_PRESS || tipo == GDK_BUTTON_RELEASE) {
+        GtkBitset *b = gtk_selection_model_get_selection(GTK_SELECTION_MODEL(p->sel));
+        depurar("%s %s botón=%u mod=0x%x seleccionados=%" G_GUINT64_FORMAT, p->remoto ? "remoto" : "local",
+                tipo == GDK_BUTTON_PRESS ? "presiona" : "suelta", gdk_button_event_get_button(ev),
+                gdk_event_get_modifier_state(ev), gtk_bitset_get_size(b));
+        gtk_bitset_unref(b);
+    }
+    if (tipo == GDK_BUTTON_PRESS && gdk_button_event_get_button(ev) == GDK_BUTTON_PRIMARY
         && !(gdk_event_get_modifier_state(ev) & (GDK_CONTROL_MASK | GDK_SHIFT_MASK))) {
         GtkBitset *bs = gtk_selection_model_get_selection(GTK_SELECTION_MODEL(p->sel));
         g_clear_pointer(&p->sel_previa, gtk_bitset_unref);
@@ -3186,6 +3300,15 @@ static gboolean on_presion(GtkEventControllerLegacy *c, GdkEvent *ev, gpointer d
         gtk_bitset_unref(bs);
     }
     return FALSE;   /* el clic sigue su curso normal */
+}
+
+static void on_sel_cambio(GtkSelectionModel *m, guint pos, guint n, gpointer d)
+{
+    Panel *p = d;
+    GtkBitset *b = gtk_selection_model_get_selection(m);
+    depurar("%s selección cambia (desde %u, %u filas): seleccionados=%" G_GUINT64_FORMAT,
+            p->remoto ? "remoto" : "local", pos, n, gtk_bitset_get_size(b));
+    gtk_bitset_unref(b);
 }
 
 /* Si se arrastra una fila que era parte de una selección de varias, se recupera la selección completa */
@@ -3262,6 +3385,21 @@ static gboolean on_tecla(GtkEventControllerKey *k, guint kv, guint code, GdkModi
     return TRUE;
 }
 
+/* Anota qué se arrastra al empezar: en Windows el botón se suelta sobre la fila de origen
+ * antes de que llegue el "soltar", y GTK lo toma como un clic que deja solo esa fila */
+static void arrastre_tomar(Panel *p)
+{
+    App *a = p->s->app;
+    GtkBitset *b = gtk_selection_model_get_selection(GTK_SELECTION_MODEL(p->sel));
+    depurar("arrastre lleva seleccionados=%" G_GUINT64_FORMAT, gtk_bitset_get_size(b));
+    g_clear_pointer(&p->sel_previa, gtk_bitset_unref);
+    p->sel_previa = gtk_bitset_copy(b);
+    gtk_bitset_unref(b);
+    g_clear_pointer(&a->arrastre_nombres, g_ptr_array_unref);
+    a->arrastre_nombres = panel_seleccion(p);
+    a->arrastre = p;
+}
+
 /* Empieza un arrastre: lleva la selección de este panel (si se arrastra una fila sin seleccionar, solo esa) */
 static GdkContentProvider *on_arrastre_preparar(GtkDragSource *src, double x, double y, gpointer d)
 {
@@ -3274,11 +3412,14 @@ static GdkContentProvider *on_arrastre_preparar(GtkDragSource *src, double x, do
     guint pos = gtk_list_item_get_position(li);
     if (!it || strcmp(it->nombre, "..") == 0 || pos == GTK_INVALID_LIST_POSITION) return NULL;
     GtkSelectionModel *sel = GTK_SELECTION_MODEL(p->sel);
+    depurar("arrastre empieza fila=%u previa=%" G_GUINT64_FORMAT " (contiene=%d)", pos,
+            p->sel_previa ? gtk_bitset_get_size(p->sel_previa) : 0,
+            p->sel_previa ? gtk_bitset_contains(p->sel_previa, pos) : 0);
     arrastre_recuperar(p, pos);
     if (!gtk_selection_model_is_selected(sel, pos)) gtk_selection_model_select_item(sel, pos, TRUE);
+    arrastre_tomar(p);
     p->s->activo = p;
     marcar_activo(p->s);
-    p->s->app->arrastre = p;
     /* adentro de la app basta una marca: el destino lee la selección del panel de origen */
     return gdk_content_provider_new_typed(G_TYPE_STRING, "sftp-commander");
 }
@@ -3287,7 +3428,21 @@ static void on_arrastre_fin(GtkDragSource *src, GdkDrag *drag, gboolean borrar, 
 {
     (void)src; (void)drag; (void)borrar;
     Panel *p = d;
-    if (p->s->app->arrastre == p) p->s->app->arrastre = NULL;
+    App *a = p->s->app;
+    depurar("arrastre termina (%s)", p->remoto ? "remoto" : "local");
+    if (a->arrastre == p) {
+        a->arrastre = NULL;
+        g_clear_pointer(&a->arrastre_nombres, g_ptr_array_unref);
+    }
+    /* devuelve la selección que tenía al empezar (el botón soltado pudo dejar una sola fila) */
+    if (p->sel_previa && !gtk_bitset_is_empty(p->sel_previa)) {
+        guint n = g_list_model_get_n_items(G_LIST_MODEL(p->sel));
+        if (gtk_bitset_get_maximum(p->sel_previa) < n) {
+            GtkBitset *todo = gtk_bitset_new_range(0, n);
+            gtk_selection_model_set_selection(GTK_SELECTION_MODEL(p->sel), p->sel_previa, todo);
+            gtk_bitset_unref(todo);
+        }
+    }
 }
 
 /* Soltar: desde el otro panel (copia) o archivos del explorador del sistema (solo al panel remoto: sube) */
@@ -3299,12 +3454,26 @@ static gboolean on_soltar(GtkDropTarget *t, const GValue *v, double x, double y,
     App *a = s->app;
     if (G_VALUE_HOLDS(v, G_TYPE_STRING)) {
         Panel *o = a->arrastre;
-        if (!o || o->s != s || o == p) return FALSE;   /* sobre sí mismo o desde otra pestaña: nada */
-        copiar_iniciar(s, p, panel_seleccion(o), o->cwd, o->remoto);
+        if (!o || o->s != s || o == p) { depurar("soltar ignorado (mismo panel u otra pestaña)"); return FALSE; }
+        /* lo guardado al empezar el arrastre (copia propia: la copia puede quitar nombres) */
+        GPtrArray *nom;
+        if (a->arrastre_nombres) {
+            nom = g_ptr_array_new_with_free_func(g_free);
+            for (guint i = 0; i < a->arrastre_nombres->len; i++)
+                g_ptr_array_add(nom, g_strdup(g_ptr_array_index(a->arrastre_nombres, i)));
+        } else {
+            nom = panel_seleccion(o);
+        }
+        depurar("soltar desde el otro panel: %u nombre(s)", nom->len);
+        copiar_iniciar(s, p, nom, o->cwd, o->remoto);
         return TRUE;
     }
     if (G_VALUE_HOLDS(v, GDK_TYPE_FILE_LIST)) {
-        if (!p->remoto) { estado(s, "Suelta los archivos en el panel del servidor para subirlos"); return FALSE; }
+        if (!p->remoto) {
+            depurar("soltar del explorador en el panel local: ignorado");
+            estado(s, "Suelta los archivos en el panel del servidor para subirlos");
+            return FALSE;
+        }
         GSList *l = gdk_file_list_get_files(g_value_get_boxed(v));
         GPtrArray *rutas = g_ptr_array_new_with_free_func(g_free);
         for (GSList *i = l; i; i = i->next) {
@@ -3312,6 +3481,7 @@ static gboolean on_soltar(GtkDropTarget *t, const GValue *v, double x, double y,
             if (r) g_ptr_array_add(rutas, r);
         }
         g_slist_free(l);
+        depurar("soltar desde el explorador: %u archivo(s) en %s", rutas->len, p->remoto ? "remoto" : "local");
         s->activo = p;
         marcar_activo(s);
         copiar_iniciar(s, p, rutas, NULL, FALSE);
@@ -3397,6 +3567,7 @@ static GtkWidget *panel_crear(Sesion *s, Panel *p, gboolean remoto)
     gtk_drop_target_set_gtypes(dt, (GType[]){ GDK_TYPE_FILE_LIST, G_TYPE_STRING }, 2);
     g_signal_connect(dt, "drop", G_CALLBACK(on_soltar), p);
     gtk_widget_add_controller(p->vista, GTK_EVENT_CONTROLLER(dt));
+    if (g_getenv("SFTPC_DEPURAR")) g_signal_connect(p->sel, "selection-changed", G_CALLBACK(on_sel_cambio), p);
     GtkEventController *pres = gtk_event_controller_legacy_new();
     gtk_event_controller_set_propagation_phase(pres, GTK_PHASE_CAPTURE);
     g_signal_connect(pres, "event", G_CALLBACK(on_presion), p);
@@ -3552,6 +3723,22 @@ static void demo(App *a)
     } else if (g_strcmp0(m, "servidores") == 0) {
         gestor_abrir(a);
         a->captura_widget = a->gestor_win;
+    } else if (g_strcmp0(m, "gestor") == 0) {
+        /* un clic en la 2.ª fila ("Otro servidor", la lista va en orden alfabético) solo la muestra;
+         * Copiar + Guardar crea "Otro servidor (copia)"; Editar habilita los campos */
+        gestor_abrir(a);
+        Gestor *g = g_object_get_data(G_OBJECT(a->gestor_win), "gestor");
+        GtkListBoxRow *r = gtk_list_box_get_row_at_index(GTK_LIST_BOX(g->lista), 1);
+        gtk_list_box_select_row(GTK_LIST_BOX(g->lista), r);
+        g_print("GESTOR: un clic conecta=%s muestra=%s editable=%s\n",
+                gtk_list_box_get_activate_on_single_click(GTK_LIST_BOX(g->lista)) ? "sí" : "no",
+                g->actual, gtk_widget_get_sensitive(g->servidor) ? "sí" : "no");
+        gestor_copiar(NULL, g);
+        gestor_guardar_datos(g);
+        g_print("GESTOR: copia guardada=%s servidor=%s\n", g->actual, texto_de(g->servidor));
+        gestor_editar(NULL, g);
+        g_print("GESTOR: editar habilita=%s\n", gtk_widget_get_sensitive(g->servidor) ? "sí" : "no");
+        a->captura_widget = a->gestor_win;
     } else if (g_strcmp0(m, "editar") == 0) {
         /* abre "nota.txt" del panel remoto como si se hubiera hecho doble clic */
         FiItem *it = buscar_item(&s->der, "nota.txt", NULL);
@@ -3627,20 +3814,25 @@ static void demo(App *a)
         g_print("%s\n", t->str);
         g_string_free(t, TRUE);
     } else if (g_strcmp0(m, "varios") == 0) {
-        /* 3 seleccionados, clic sin Ctrl en uno (queda 1) y arrastre: deben volver los 3 */
+        /* Orden de eventos de Windows: 3 seleccionados, empieza el arrastre, el botón se suelta
+         * sobre la fila de origen (GTK deja 1 seleccionada) y recién llega el "soltar".
+         * Deben copiarse los 3 y volver los 3 a la selección. */
         Panel *p = &s->der;
         GtkSelectionModel *sel = GTK_SELECTION_MODEL(p->sel);
         gtk_selection_model_select_range(sel, 1, 3, TRUE);
-        g_clear_pointer(&p->sel_previa, gtk_bitset_unref);
-        GtkBitset *bs = gtk_selection_model_get_selection(sel);
-        p->sel_previa = gtk_bitset_copy(bs);
-        gtk_bitset_unref(bs);
-        gtk_selection_model_select_item(sel, 2, TRUE);
-        arrastre_recuperar(p, 2);
         char *tmp = g_dir_make_tmp("sftpc-XXXXXX", NULL);
         panel_ir(&s->izq, tmp);
-        s->activo = p;
-        accion_copiar(a);
+        arrastre_tomar(p);
+        gtk_selection_model_select_item(sel, 2, TRUE);   /* el clic de Windows al soltar el botón */
+        GValue v = G_VALUE_INIT;
+        g_value_init(&v, G_TYPE_STRING);
+        g_value_set_static_string(&v, "sftp-commander");
+        on_soltar(NULL, &v, 0, 0, &s->izq);
+        g_value_unset(&v);
+        on_arrastre_fin(NULL, NULL, FALSE, p);
+        GtkBitset *bs = gtk_selection_model_get_selection(sel);
+        g_print("SELECCION tras arrastre: %" G_GUINT64_FORMAT "\n", gtk_bitset_get_size(bs));
+        gtk_bitset_unref(bs);
         g_rmdir(tmp);
         g_free(tmp);
     } else if (g_strcmp0(m, "soltar") == 0) {

@@ -52,7 +52,14 @@ Las contraseñas nunca se escriben en archivos. Quedan en el llavero Secret Serv
 | Servidor de salto | Servidor intermedio por el que se pasa, `usuario@servidor:puerto` o un alias (opcional) |
 | Llave del salto | Llave privada para el servidor de salto (opcional; vacío = ssh-agent y llaves de `~/.ssh`) |
 
-*Guardar y conectar* guarda y conecta. *Quitar* lo borra de la lista y también olvida su contraseña. La lista se guarda en `~/.config/sftp-commander/servidores.ini` con permisos 600 y nunca tiene contraseñas.
+Un clic en la lista solo muestra los datos del servidor, sin conectar. Debajo de la lista:
+
+- **Nuevo**: formulario vacío (parte de lo que haya en la barra de conexión).
+- **Editar**: habilita los campos del servidor elegido; *Guardar* aplica los cambios.
+- **Copiar**: duplica el servidor elegido como "Nombre (copia)", listo para cambiarle algo (otro usuario, otra carpeta…) y guardarlo. La contraseña no se copia.
+- **Quitar**: lo borra de la lista y también olvida su contraseña.
+
+*Conectar* (o doble clic, o Enter en la lista) entra al servidor elegido. Mientras editas, el botón dice *Guardar y conectar*. La lista se guarda en `~/.config/sftp-commander/servidores.ini` con permisos 600 y nunca tiene contraseñas.
 
 Para conectar, elige el servidor en el desplegable *Servidores*. Si la pestaña visible ya está conectada, se abre en una pestaña nueva.
 

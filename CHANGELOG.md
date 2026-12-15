@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-15
+
+### Added
+- Saved servers window: **Edit** and **Copy** buttons next to *New* and *Remove*. *Copy* duplicates the selected server as "Name (copia)" so you can change something and save it (the password is not copied).
+
+### Fixed
+- Windows: dragging several selected files to the other pane copied only one. Windows delivers the button release to the source row before the drop, and GTK took it as a click that left only that row selected. The list of dragged files is now taken when the drag starts, and the selection is restored afterwards.
+- A single click on a saved server connected right away. Now a click only shows its details (read-only until *Edit*); connect with *Connect*, a double click or Enter.
+
 ## [0.8.0] - 2026-11-26
 
 ### Added
@@ -97,5 +106,6 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 - First version: two panes (local and remote), host key verification with `~/.ssh/known_hosts`, authentication with keys, ssh-agent and password, recursive copy, delete, rename and new folder, with progress and cancel.
 
+[0.9.0]: https://github.com/reybendg/sftp-comander/releases/tag/v0.9.0
 [0.8.0]: https://github.com/reybendg/sftp-comander/releases/tag/v0.8.0
 [0.7.0]: https://github.com/reybendg/sftp-comander/releases/tag/v0.7.0

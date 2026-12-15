@@ -164,7 +164,20 @@ escenario ordenar   "ORDEN: .. carpeta zz-grande.bin" "Ordenar por tamaño, de m
 escenario conflicto "CONFLICTO: 1 ya existen: nota.txt" "Avisa antes de sobrescribir un archivo que ya existe"
 escenario confirmar "CONFIRMAR: bajar 1 elemento(s)" "Pregunta antes de copiar"
 escenario soltar    "CONFIRMAR: subir 1 elemento(s) a $D/remoto" "Soltar un archivo del explorador en el panel remoto lo sube"
-escenario varios    "CONFIRMAR: bajar 3 elemento(s)" "Arrastrar uno de 3 seleccionados lleva los 3"
+escenario gestor    "GESTOR: un clic conecta=no muestra=Otro servidor editable=no" "Gestor: un clic solo muestra el servidor"
+grep -qF "GESTOR: copia guardada=Otro servidor (copia) servidor=192.168.1.10" "$D/gestor.txt" \
+    && echo "OK     Gestor: Copiar duplica el servidor con otro nombre" \
+    || { echo "FALLA  Gestor: la copia no se guardó"; exit 1; }
+grep -qF "GESTOR: editar habilita=sí" "$D/gestor.txt" \
+    && echo "OK     Gestor: Editar habilita los campos" \
+    || { echo "FALLA  Gestor: Editar no habilita los campos"; exit 1; }
+grep -q '^\[Otro servidor (copia)\]' "$XDG_CONFIG_HOME/sftp-commander/servidores.ini" \
+    && echo "OK     Gestor: la copia quedó en servidores.ini" \
+    || { echo "FALLA  Gestor: la copia no está en servidores.ini"; exit 1; }
+escenario varios    "CONFIRMAR: bajar 3 elemento(s)" "Arrastrar 3 seleccionados lleva los 3 (orden de eventos de Windows)"
+grep -qF "SELECCION tras arrastre: 3" "$D/varios.txt" \
+    && echo "OK     tras arrastrar siguen seleccionados los 3" \
+    || { echo "FALLA  tras arrastrar no quedaron los 3 seleccionados"; exit 1; }
 escenario saltar    "SALTO: no=nota.txt grande=zz-grande.bin zz=zz-grande.bin" "Teclear letras salta al archivo (inicio, contenido, misma letra)"
 
 # servidor de salto: el mismo sshd hace de salto y de destino

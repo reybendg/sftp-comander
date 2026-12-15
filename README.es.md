@@ -45,10 +45,10 @@ Es un programa nuevo, no un port de WinSCP: toma la idea, no el código.
 
 | Sistema | Archivo | Notas |
 |---|---|---|
-| **Windows 10 / 11** (64 bits) | [`sftp-commander-0.8.0-instalador.exe`](https://github.com/reybendg/sftp-comander/releases/download/v0.8.0/sftp-commander-0.8.0-instalador.exe) | Instalador, no pide administrador |
-| | [`sftp-commander-0.8.0-windows-x64.zip`](https://github.com/reybendg/sftp-comander/releases/download/v0.8.0/sftp-commander-0.8.0-windows-x64.zip) | Portable: descomprimir y abrir |
-| **Debian 13** (trixie) | [`sftp-commander_0.8.0-1.deb13_amd64.deb`](https://github.com/reybendg/sftp-comander/releases/download/v0.8.0/sftp-commander_0.8.0-1.deb13_amd64.deb) | `sudo apt install ./<archivo>` |
-| **Ubuntu 24.04** / Mint 22 | [`sftp-commander_0.8.0-1.ubuntu24.04_amd64.deb`](https://github.com/reybendg/sftp-comander/releases/download/v0.8.0/sftp-commander_0.8.0-1.ubuntu24.04_amd64.deb) | `sudo apt install ./<archivo>` |
+| **Windows 10 / 11** (64 bits) | [`sftp-commander-0.9.0-instalador.exe`](https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander-0.9.0-instalador.exe) | Instalador, no pide administrador |
+| | [`sftp-commander-0.9.0-windows-x64.zip`](https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander-0.9.0-windows-x64.zip) | Portable: descomprimir y abrir |
+| **Debian 13** (trixie) | [`sftp-commander_0.9.0-1.deb13_amd64.deb`](https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander_0.9.0-1.deb13_amd64.deb) | `sudo apt install ./<archivo>` |
+| **Ubuntu 24.04** / Mint 22 | [`sftp-commander_0.9.0-1.ubuntu24.04_amd64.deb`](https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander_0.9.0-1.ubuntu24.04_amd64.deb) | `sudo apt install ./<archivo>` |
 | Otro Linux | [Compilar desde el código](#compilar-desde-el-código) | Toma un minuto |
 
 Todos los archivos están en la página de [Releases](https://github.com/reybendg/sftp-comander/releases).
@@ -70,7 +70,7 @@ Todos los archivos están en la página de [Releases](https://github.com/reybend
   </tr>
   <tr>
     <td><b>Servidores de salto</b> como <code>ssh -J</code>, con llave o contraseña, y <b>bastiones</b> como Warpgate con códigos de un solo uso y aprobación en el navegador.</td>
-    <td><b>Servidores guardados</b> con servidor, puerto, usuario, llave, carpeta inicial y servidor de salto. Las contraseñas van al llavero, nunca al archivo.</td>
+    <td><b>Servidores guardados</b> con servidor, puerto, usuario, llave, carpeta inicial y servidor de salto. Nuevo, Editar, Copiar y Quitar; un clic solo muestra, doble clic conecta. Las contraseñas van al llavero, nunca al archivo.</td>
   </tr>
 </table>
 
@@ -123,8 +123,8 @@ En Windows el panel local tiene un botón *Unidad* para `C:\`, `D:\` y pendrives
 ### Debian 13 / Ubuntu 24.04
 
 ```bash
-sudo apt install ./sftp-commander_0.8.0-1.deb13_amd64.deb         # Debian 13
-sudo apt install ./sftp-commander_0.8.0-1.ubuntu24.04_amd64.deb    # Ubuntu 24.04, Mint 22
+sudo apt install ./sftp-commander_0.9.0-1.deb13_amd64.deb         # Debian 13
+sudo apt install ./sftp-commander_0.9.0-1.ubuntu24.04_amd64.deb    # Ubuntu 24.04, Mint 22
 ```
 
 apt trae las dependencias. Se quita con `sudo apt remove sftp-commander`.

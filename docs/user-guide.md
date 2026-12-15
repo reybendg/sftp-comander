@@ -54,7 +54,14 @@ Passwords are never written to files. They live in the Secret Service keyring (G
 | *Servidor de salto* | Jump server to go through, `user@host:port` or an alias (optional) |
 | *Llave del salto* | Private key for the jump server (optional; empty = ssh-agent and `~/.ssh` keys) |
 
-*Guardar y conectar* (Save and connect) saves and connects. *Quitar* (Remove) deletes it from the list and also forgets its password. The list is stored in `~/.config/sftp-commander/servidores.ini` with permissions 600 and never contains passwords.
+A single click in the list only shows the server's details, without connecting. Below the list:
+
+- **Nuevo** (New): empty form (prefilled from the connection bar).
+- **Editar** (Edit): enables the fields of the selected server; *Guardar* (Save) applies the changes.
+- **Copiar** (Copy): duplicates the selected server as "Name (copia)", ready to change something (another user, another folder…) and save it. The password is not copied.
+- **Quitar** (Remove): deletes it from the list and also forgets its password.
+
+*Conectar* (Connect), a double click or Enter in the list connects to the selected server. While editing, the button reads *Guardar y conectar* (Save and connect). The list is stored in `~/.config/sftp-commander/servidores.ini` with permissions 600 and never contains passwords.
 
 To connect, pick the server in the *Servidores* drop-down. If the visible tab is already connected, it opens in a new tab.
 
