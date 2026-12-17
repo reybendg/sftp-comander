@@ -1,0 +1,63 @@
+# Flatpak de SFTP Commander: trae su propio GTK4 (runtime de GNOME), sirve para distribuciones
+# viejas sin GTK4 (Debian 10, Deepin 20, Ubuntu 20.04…). Se arma con: make flatpak
+app-id: io.github.reybendg.SftpCommander
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+command: sftp-commander
+finish-args:
+  - --share=network          # conectar a los servidores
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=host        # el panel local recorre el disco (y ~/.ssh: llaves, config, known_hosts)
+  - --socket=ssh-auth        # ssh-agent
+  - --talk-name=org.freedesktop.secrets   # contraseñas en el llavero del sistema
+modules:
+  - name: libssh
+    buildsystem: cmake-ninja
+    builddir: true           # libssh no deja compilar dentro de la carpeta del código
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DWITH_EXAMPLES=OFF
+      - -DUNIT_TESTING=OFF
+      - -DWITH_GSSAPI=OFF
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /lib/cmake
+    sources:
+      - type: archive
+        url: https://www.libssh.org/files/0.11/libssh-0.11.5.tar.xz
+        sha256: 6898ba9dd836d618b71dc7a4bb786a502c173cef5cafbf20fe5e0567ba4ea30c
+
+  - name: sftp-commander
+    buildsystem: simple
+    build-commands:
+      - make
+      - install -Dm755 sftp-commander /app/bin/sftp-commander
+      # ícono con el id del paquete (lo exporta al escritorio) y con el nombre propio (lo usa la app)
+      - install -Dm644 data/sftp-commander.svg /app/share/icons/hicolor/scalable/apps/io.github.reybendg.SftpCommander.svg
+      - install -Dm644 data/sftp-commander.svg /app/share/icons/hicolor/scalable/apps/sftp-commander.svg
+      - for s in 16 24 32 48 64 128 256; do
+          install -Dm644 data/icono-$s.png /app/share/icons/hicolor/${s}x${s}/apps/io.github.reybendg.SftpCommander.png;
+          install -Dm644 data/icono-$s.png /app/share/icons/hicolor/${s}x${s}/apps/sftp-commander.png;
+        done
+      - install -Dm644 sftp-commander.desktop /app/share/applications/io.github.reybendg.SftpCommander.desktop
+      - sed -i 's/^Icon=.*/Icon=io.github.reybendg.SftpCommander/' /app/share/applications/io.github.reybendg.SftpCommander.desktop
+      - install -Dm644 docs/sftp-commander.1 /app/share/man/man1/sftp-commander.1
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - sftp-commander        # binarios compilados fuera: adentro se compila de nuevo
+          - sftp-commander.exe
+          - src/recursos.o
+          - dist
+          - backup
+          - .git
+          - .flatpak-builder
+          - flatpak/build
+          - flatpak/repo
+          - flatpak/.flatpak-builder

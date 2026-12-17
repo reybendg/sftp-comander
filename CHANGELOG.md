@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [0.9.0] - 2026-12-15
 
 ### Added
+- **Flatpak package** (`sftp-commander-0.9.0.flatpak`, added 2026-12-17) for Linux distributions without GTK 4.12 (Debian 10/11, Deepin 20, Ubuntu 20.04/22.04…). It uses the GNOME 50 runtime; tested on Debian 10. Inside Flatpak, files are opened through the desktop portal (with write access, so edited files are still uploaded on save). `make flatpak` builds it.
 - Saved servers window: **Edit** and **Copy** buttons next to *New* and *Remove*. *Copy* duplicates the selected server as "Name (copia)" so you can change something and save it (the password is not copied).
 
 ### Fixed

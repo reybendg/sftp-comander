@@ -51,6 +51,7 @@ It is a new program, not a port of WinSCP: it borrows the idea, not the code.
 | | [`sftp-commander-0.9.0-windows-x64.zip`](https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander-0.9.0-windows-x64.zip) | Portable, extract and run |
 | **Debian 13** (trixie) | [`sftp-commander_0.9.0-1.deb13_amd64.deb`](https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander_0.9.0-1.deb13_amd64.deb) | `sudo apt install ./<file>` |
 | **Ubuntu 24.04** / Mint 22 | [`sftp-commander_0.9.0-1.ubuntu24.04_amd64.deb`](https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander_0.9.0-1.ubuntu24.04_amd64.deb) | `sudo apt install ./<file>` |
+| **Linux without GTK4** (Debian 10/11, Deepin 20, Ubuntu 20.04/22.04…) | [`sftp-commander-0.9.0.flatpak`](https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander-0.9.0.flatpak) | Flatpak, see [below](#flatpak-linux-without-gtk4) |
 | Other Linux | [Build from source](#build-from-source) | About a minute |
 
 All files are on the [Releases](https://github.com/reybendg/sftp-comander/releases) page.
@@ -133,6 +134,21 @@ apt pulls the dependencies. Remove it with `sudo apt remove sftp-commander`.
 
 > Opening a downloaded `.deb` in Ubuntu's App Center shows a "potentially unsafe" warning for any package that does not come from Ubuntu's repositories. Installing with `apt` as above does not.
 
+### Flatpak (Linux without GTK4)
+
+For distributions whose GTK is older than 4.12 or that have no GTK4 at all. The Flatpak brings its own GTK4 (the GNOME 50 runtime) and does not touch the system libraries. Tested on Debian 10 (the base of Deepin 20).
+
+```bash
+flatpak --version          # needs 1.10 or newer (if missing: sudo apt install flatpak)
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./sftp-commander-0.9.0.flatpak
+flatpak run io.github.reybendg.SftpCommander
+```
+
+The first time it downloads the GNOME runtime from Flathub (about 300 MB); later versions only download the app. It then shows up in the applications menu (on some desktops after logging out and in). Remove it with `flatpak uninstall --user io.github.reybendg.SftpCommander`.
+
+> Flatpak 1.2 (Debian 10 without backports) cannot read the current Flathub index; on Debian 10 install the backports one: `sudo apt install -t buster-backports flatpak`.
+
 ### From the terminal
 
 ```bash
@@ -171,7 +187,7 @@ make                  # builds ./sftp-commander
 make install          # binary, icon, menu entry and sftp:// handler in ~/.local
 ```
 
-`make uninstall` removes it. `make deb` builds and tests the Debian 13 and Ubuntu 24.04 packages in Docker (`MANTENEDOR="Name <email>" make deb` sets the maintainer).
+`make uninstall` removes it. `make deb` builds and tests the Debian 13 and Ubuntu 24.04 packages in Docker (`MANTENEDOR="Name <email>" make deb` sets the maintainer). `make flatpak` builds `dist/sftp-commander-<version>.flatpak` from the manifest in `flatpak/` (needs `flatpak-builder` or `org.flatpak.Builder` from Flathub).
 
 ### Windows
 
@@ -194,8 +210,9 @@ The icon lives in `data/sftp-commander.svg`; `make icono` regenerates the PNG fi
 | Ubuntu 24.04 LTS | Works (real machine and container) |
 | Deepin 23.1 | Works, built from source (GTK 4.16) |
 | Windows 11 (64-bit) | Works (MSYS2 build: GTK 4.24, libssh 0.12), including a real Warpgate bastion with one-time codes |
+| Debian 10 (base of Deepin 20) | Works with the Flatpak (Flatpak 1.10 from backports): connection and SFTP operations tested |
 | Linux Mint 22, Fedora 40+, Arch | Should work, not tested yet |
-| Debian 12, Ubuntu 22.04 | Not supported: GTK older than 4.12 |
+| Debian 12, Ubuntu 22.04 and older | Not with the `.deb`: GTK older than 4.12. Use the Flatpak |
 
 ### Tests
 

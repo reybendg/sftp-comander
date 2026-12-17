@@ -56,9 +56,13 @@ clean:
 deb:
 	tools/empaquetar.sh
 
+# Paquete Flatpak en dist/ para distribuciones sin GTK4 (necesita flatpak y el SDK de GNOME)
+flatpak:
+	tools/flatpak.sh
+
 # Carpeta portable e instalador para Windows en dist/ (en MSYS2 UCRT64, con NSIS)
 windows: $(BIN)
 	tools/windows-portable.sh
 	makensis -V2 -DVERSION_APP=$(VERSION_APP) tools/instalador.nsi
 
-.PHONY: install uninstall clean deb windows icono
+.PHONY: install uninstall clean deb windows icono flatpak

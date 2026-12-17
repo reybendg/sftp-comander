@@ -3,6 +3,9 @@
 /sftp-commander.exe
 *.o
 /dist/
+/flatpak/build/
+/flatpak/repo/
+/flatpak/.flatpak-builder/
 
 # Notas internas y respaldos: no se publican
 /NOTAS.md

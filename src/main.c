@@ -878,6 +878,20 @@ static void abrir_con_app(Sesion *s, const char *ruta)
 {
     char *base = g_path_get_basename(ruta);
     if (g_getenv("SFTPC_DEMO")) { g_free(base); return; }   /* pruebas: no lanzar programas */
+#if !defined(_WIN32) && GTK_CHECK_VERSION(4, 14, 0)
+    if (g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS)) {
+        /* en Flatpak no se ven los programas del sistema: se abre por el portal, con permiso
+         * de escritura para que al guardar se suba igual que fuera de Flatpak */
+        GFile *f = g_file_new_for_path(ruta);
+        GtkFileLauncher *fl = gtk_file_launcher_new(f);
+        gtk_file_launcher_set_writable(fl, TRUE);
+        gtk_file_launcher_launch(fl, GTK_WINDOW(s->app->win), NULL, NULL, NULL);
+        g_object_unref(fl);
+        g_object_unref(f);
+        g_free(base);
+        return;
+    }
+#endif
     GAppInfo *app = elegir_app(ruta);
     if (!app) {
         estado(s, "No hay un programa para abrir %s", base);
@@ -4128,7 +4142,10 @@ int main(int argc, char **argv)
 #endif
     if (prueba) return prueba_ejecutar(a->op_destino, a->op_identidad, a->op_known, aceptar, a->op_salto);
 
-    GtkApplication *g = gtk_application_new("io.github.sftpcommander", G_APPLICATION_NON_UNIQUE);
+    /* en Flatpak el id debe ser el del paquete: así la barra de tareas encuentra el ícono */
+    const char *fid = g_getenv("FLATPAK_ID");
+    GtkApplication *g = gtk_application_new(fid && g_application_id_is_valid(fid) ? fid : "io.github.sftpcommander",
+                                            G_APPLICATION_NON_UNIQUE);
     g_signal_connect(g, "activate", G_CALLBACK(on_activar), a);
     char *args[] = { argv[0], NULL };
     int st = g_application_run(G_APPLICATION(g), 1, args);
