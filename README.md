@@ -138,16 +138,40 @@ apt pulls the dependencies. Remove it with `sudo apt remove sftp-commander`.
 
 For distributions whose GTK is older than 4.12 or that have no GTK4 at all. The Flatpak brings its own GTK4 (the GNOME 50 runtime) and does not touch the system libraries. Tested on Debian 10 (the base of Deepin 20).
 
+**1. Check that you have Flatpak 1.10 or newer.** If it is not installed: `sudo apt install flatpak`.
+
 ```bash
-flatpak --version          # needs 1.10 or newer (if missing: sudo apt install flatpak)
+flatpak --version
+```
+
+**2. Add Flathub** (first time only). The GNOME runtime is downloaded from there.
+
+```bash
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+```
+
+**3. Download and install SFTP Commander.** No `sudo` needed. The first time it downloads about 300 MB for the runtime.
+
+```bash
+wget https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander-0.9.0.flatpak
 flatpak install --user ./sftp-commander-0.9.0.flatpak
+```
+
+**4. Open it** from the applications menu (on some desktops it shows up after logging out and in) or with:
+
+```bash
 flatpak run io.github.reybendg.SftpCommander
 ```
 
-The first time it downloads the GNOME runtime from Flathub (about 300 MB); later versions only download the app. It then shows up in the applications menu (on some desktops after logging out and in). Remove it with `flatpak uninstall --user io.github.reybendg.SftpCommander`.
+**Updating:** it does not update itself. Download the new `.flatpak` from [Releases](https://github.com/reybendg/sftp-comander/releases) and install it as in step 3.
 
-> Flatpak 1.2 (Debian 10 without backports) cannot read the current Flathub index; on Debian 10 install the backports one: `sudo apt install -t buster-backports flatpak`.
+**Uninstalling:**
+
+```bash
+flatpak uninstall --user io.github.reybendg.SftpCommander
+```
+
+> Flatpak 1.2 (the one in Debian 10) cannot read the current Flathub index. On Debian 10 with backports enabled: `sudo apt install -t buster-backports flatpak`.
 
 ### From the terminal
 

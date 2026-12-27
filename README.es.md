@@ -134,18 +134,42 @@ apt trae las dependencias. Se quita con `sudo apt remove sftp-commander`.
 
 ### Flatpak (Linux sin GTK4)
 
-Para distribuciones cuyo GTK es anterior a 4.12 o que no tienen GTK4. El Flatpak trae su propio GTK4 (el runtime de GNOME 50) y no toca las bibliotecas del sistema. Probado en Debian 10 (base de Deepin 20).
+Para distribuciones con un GTK anterior a 4.12 o sin GTK4. El Flatpak trae su propio GTK4 (el runtime de GNOME 50) y no toca las bibliotecas del sistema. Probado en Debian 10 (base de Deepin 20).
+
+**1. Revisa que tengas Flatpak 1.10 o más nuevo.** Si no está instalado: `sudo apt install flatpak`.
 
 ```bash
-flatpak --version          # hace falta 1.10 o más nueva (si no está: sudo apt install flatpak)
+flatpak --version
+```
+
+**2. Agrega Flathub** (solo la primera vez). De ahí se baja el runtime de GNOME.
+
+```bash
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+```
+
+**3. Descarga e instala SFTP Commander.** No hace falta `sudo`. La primera vez baja unos 300 MB del runtime.
+
+```bash
+wget https://github.com/reybendg/sftp-comander/releases/download/v0.9.0/sftp-commander-0.9.0.flatpak
 flatpak install --user ./sftp-commander-0.9.0.flatpak
+```
+
+**4. Ábrelo** desde el menú de aplicaciones (en algunos escritorios aparece tras cerrar e iniciar sesión) o con:
+
+```bash
 flatpak run io.github.reybendg.SftpCommander
 ```
 
-La primera vez baja el runtime de GNOME desde Flathub (unos 300 MB); las siguientes versiones solo bajan la app. Después aparece en el menú de aplicaciones (en algunos escritorios, tras cerrar e iniciar sesión). Se quita con `flatpak uninstall --user io.github.reybendg.SftpCommander`.
+**Actualizar:** no se actualiza solo. Baja el `.flatpak` nuevo de [Releases](https://github.com/reybendg/sftp-comander/releases) e instálalo como en el paso 3.
 
-> Flatpak 1.2 (el de Debian 10 sin backports) no puede leer el índice actual de Flathub; en Debian 10 instala el de backports: `sudo apt install -t buster-backports flatpak`.
+**Desinstalar:**
+
+```bash
+flatpak uninstall --user io.github.reybendg.SftpCommander
+```
+
+> Flatpak 1.2 (el que trae Debian 10) no puede leer el índice actual de Flathub. En Debian 10 con backports activado: `sudo apt install -t buster-backports flatpak`.
 
 ### Desde la terminal
 
